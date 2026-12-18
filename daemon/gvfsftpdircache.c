@@ -262,6 +262,14 @@ g_vfs_ftp_dir_cache_resolve_symlink (GVfsFtpDirCache *  cache,
            */
           g_object_unref (info);
           info = cache->funcs->lookup_uncached (task, file);
+          if (info == NULL)
+            {
+              /* A bad server may call an entry a symlink, give no target,
+               * and fail to say what it is either. Keep the entry as the
+               * listing had it rather than failing the whole directory. */
+              g_vfs_ftp_task_clear_error (task);
+              return original;
+            }
           break;
         }
       tmp = link;
@@ -270,15 +278,17 @@ g_vfs_ftp_dir_cache_resolve_symlink (GVfsFtpDirCache *  cache,
       g_object_unref (info);
       if (link == NULL)
         {
-          g_object_unref (original);
-          return NULL;
+          /* Same as above: one unresolvable symlink must not hide every
+           * other file in the directory. */
+          g_vfs_ftp_task_clear_error (task);
+          return original;
         }
       info = g_vfs_ftp_dir_cache_lookup_file_internal (cache, task, link, stamp);
       if (info == NULL)
         {
           g_vfs_ftp_file_free (link);
-          g_object_unref (original);
-          return NULL;
+          g_vfs_ftp_task_clear_error (task);
+          return original;
         }
     }
   while (g_file_info_get_is_symlink (info) && lookups++ < 8);
